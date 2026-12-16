@@ -300,3 +300,76 @@ def test_breakeven_hit_rate():
 def test_margin_and_spread():
     assert abs(fees.margin_cost(10_000, 0.12, 365) - 1200) < 1e-9
     assert abs(fees.spread_cost(99, 101) - 0.02) < 1e-12
+
+
+# --- desk 11: bonds ---
+from quantdesk import bonds
+
+
+def test_par_bond_prices_at_par():
+    assert abs(bonds.bond_price(100, 0.05, 0.05, 10) - 100) < 1e-9
+
+
+def test_ytm_inverts_price():
+    p = bonds.bond_price(100, 0.04, 0.06, 7)
+    assert abs(bonds.bond_ytm(p, 100, 0.04, 7) - 0.06) < 1e-9
+
+
+def test_zero_coupon_duration_equals_maturity():
+    assert abs(bonds.macaulay_duration(100, 0.0, 0.05, 5) - 5) < 1e-9
+
+
+def test_duration_convexity_approximation():
+    f, c, y, T, dy = 100, 0.05, 0.05, 10, 0.01
+    p0 = bonds.bond_price(f, c, y, T)
+    approx = p0 * (1 - bonds.modified_duration(f, c, y, T) * dy + 0.5 * bonds.convexity(f, c, y, T) * dy**2)
+    assert abs(approx - bonds.bond_price(f, c, y + dy, T)) < 0.02
+
+
+# --- desk 12: factors ---
+from quantdesk import factors
+
+
+def test_beta_alpha_recovered():
+    rng = np.random.default_rng(0)
+    m = rng.normal(0.0004, 0.01, 5000)
+    a = 0.0002 + 1.5 * m
+    assert abs(factors.capm_beta(a, m) - 1.5) < 1e-9
+    assert abs(factors.jensen_alpha(a, m) - 0.0002 * 252) < 1e-9
+
+
+def test_treynor_and_ir():
+    rng = np.random.default_rng(1)
+    m = rng.normal(0.0004, 0.01, 2000)
+    a = 2 * m
+    assert abs(factors.treynor_ratio(a, m) - m.mean() * 252) < 1e-9
+    d = rng.normal(0.001, 0.01, 2000)
+    assert factors.information_ratio(m + d, m) > 0
+
+
+def test_fundamental_law():
+    assert abs(factors.fundamental_law_ir(0.05, 400) - 1.0) < 1e-12
+
+
+# --- desk 13: crypto ---
+from quantdesk import crypto
+
+
+def test_funding_and_basis():
+    assert abs(crypto.funding_apr(0.0001) - 0.1095) < 1e-12
+    assert abs(crypto.basis_annualized(102, 100, 73) - 0.10) < 1e-12
+
+
+def test_liquidation_price():
+    assert abs(crypto.liquidation_price(100, 10, "long", 0.0) - 90) < 1e-12
+    assert abs(crypto.liquidation_price(100, 10, "short", 0.0) - 110) < 1e-12
+
+
+def test_impermanent_loss_2x():
+    assert abs(crypto.impermanent_loss(4.0) - (-0.2)) < 1e-12
+    assert abs(crypto.impermanent_loss(1.0)) < 1e-12
+
+
+def test_apr_to_apy():
+    assert abs(crypto.apr_to_apy(0.10, 1) - 0.10) < 1e-12
+    assert crypto.apr_to_apy(0.10) > 0.105
